@@ -200,7 +200,7 @@ button{font-family:inherit;border:none;cursor:pointer;background:none}
     <h3>Om kortet</h3>
     <p>Interaktivt kort over Fårup Sommerland med ca. 40 forlystelser. Markørernes placering er aflæst fra oversigtskortet og er <b>omtrentlig</b>. Højdekrav vises som <i>alene / med voksen</i>.</p>
     <h3 style="margin-top:14px">Hvor er jeg?</h3>
-    <p>Tryk 📍 for at bruge telefonens GPS. GPS-positionen omregnes til tegningen ud fra parkens omtrentlige koordinater (57.2706 N, 9.6478 Ø), så der kan være nogle meters afvigelse.</p>
+    <p>Tryk 📍 for at bruge telefonens GPS. Positionen omregnes til tegningen via en transformation, der er kalibreret mod de faktiske koordinater for Orkanen, Falken, Lynet og Fønix. Tegningen er ikke målfast, så regn med op til 20-40 meters afvigelse – brug evt. kalibreringen herunder til at finjustere.</p>
     <h3 style="margin-top:14px">Rygezoner</h3>
     <p>Fårup er røgfri med <b>12 skiltede rygezoner</b> i parken (gælder også e-cigaretter) – og rygning er tilladt på parkeringspladsen. Parken oplyser ikke zonernes præcise placering, så markér dem selv, når du ser skiltene:</p>
     <button class="act" id="smokeBtn">🚬 Tilføj rygezone (tryk derefter på kortet)</button>
@@ -282,8 +282,17 @@ const RIDES = [
 {n:'Rygning tilladt: P-pladsen', c:'smoke', p:[36,66], h:'', d:'Fårup Sommerland er røgfri. Rygning og e-cigaretter er kun tilladt i parkens 12 skiltede rygezoner – og her på parkeringspladsen. Se skiltene i parken, og markér selv zonerne via ⋯-menuen, når du finder dem.'}
 ];
 
-/* GPS-kalibrering: kortets omtrentlige geo-udstrækning (kan justeres) */
-const GEO = { topLat:57.27330, bottomLat:57.26789, leftLng:9.63950, rightLng:9.65610 };
+/* GPS→kort: affin transformation fittet til kendte koordinater (RCDB):
+   Orkanen, Falken, Lynet og Fønix. Tegningen er roteret ift. nord, så
+   transformationen indeholder rotation/skævvridning. Restfejl 0-4,5%. */
+const T = {
+  lat0:57.269, lng0:9.65,
+  mE:111320*Math.cos(57.2695*Math.PI/180), mN:110940,
+  ax:0.10900768, bx:0.04405164, cx:45.0978197,
+  ay:0.10836828, by:0.10123148, cy:47.3724986,
+  /* invers (meter pr. 1% kort) til afstandsberegning */
+  iEx:16.16804, iEy:-7.03565, iNx:-17.30789, iNy:17.41001
+};
 const ENTRANCE = RIDES.find(r=>r.n==='Hovedindgang').p;
 
 /* ================= MAP ENGINE ================= */
@@ -459,8 +468,9 @@ const toast=(m,t=3200)=>{ const el=document.getElementById('toast');
   el._t=setTimeout(()=>el.classList.remove('show'),t); };
 
 function project(lat,lng){
-  return { x:(lng-GEO.leftLng)/(GEO.rightLng-GEO.leftLng)*100 + calOffset.x,
-           y:(GEO.topLat-lat)/(GEO.topLat-GEO.bottomLat)*100 + calOffset.y };
+  const e=(lng-T.lng0)*T.mE, n=(lat-T.lat0)*T.mN;
+  return { x: T.ax*e + T.bx*n + T.cx + calOffset.x,
+           y: T.ay*e + T.by*n + T.cy + calOffset.y };
 }
 let lastFix=null;
 function onFix(pos){
@@ -490,10 +500,9 @@ locBtn.onclick=()=>{
 };
 function distMeters(p){
   if(!youPos) return 0;
-  const mppx=( (GEO.rightLng-GEO.leftLng)*Math.cos(57.27*Math.PI/180)*111320 )/100; // m per 1% x
-  const mppy=( (GEO.topLat-GEO.bottomLat)*110940 )/100;
-  const dx=(p[0]-youPos[0])*mppx, dy=(p[1]-youPos[1])*mppy;
-  return Math.round(Math.hypot(dx,dy)/10)*10;
+  const dx=p[0]-youPos[0], dy=p[1]-youPos[1];
+  const dE=T.iEx*dx + T.iEy*dy, dN=T.iNx*dx + T.iNy*dy;
+  return Math.round(Math.hypot(dE,dN)/10)*10;
 }
 
 /* ================= MENU ================= */
