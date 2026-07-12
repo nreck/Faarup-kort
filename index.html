@@ -330,7 +330,6 @@ addEventListener('resize',fit);
 /* pointer pan + pinch */
 const pts=new Map(); let lastDist=0, moved=false, downT=0, longTimer=null;
 stage.addEventListener('pointerdown',e=>{
-  stage.setPointerCapture(e.pointerId);
   pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); moved=false; downT=Date.now();
   if(manualPlace && pts.size===1){ /* handled on up */ }
 });
@@ -360,10 +359,15 @@ function upHandler(e){
 }
 stage.addEventListener('pointerup',upHandler);
 stage.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);lastDist=0;});
+/* Fallback-oprydning: mister vi et pointerup (fx pga. overlays),
+   må der aldrig stå spøgelses-fingre tilbage i pts. */
+addEventListener('pointerup',e=>{ pts.delete(e.pointerId); if(pts.size<2) lastDist=0; });
+addEventListener('pointercancel',e=>{ pts.delete(e.pointerId); if(pts.size<2) lastDist=0; });
+addEventListener('blur',()=>{ pts.clear(); lastDist=0; });
 stage.addEventListener('wheel',e=>{e.preventDefault(); zoomAt(e.clientX,e.clientY, e.deltaY<0?1.15:.87);},{passive:false});
 let lastTap=0;
 stage.addEventListener('pointerup',e=>{ const t=Date.now();
-  if(!moved && t-lastTap<300) zoomAt(e.clientX,e.clientY,1.7); lastTap=t; });
+  if(!moved && !e.target.closest('.mk') && t-lastTap<300) zoomAt(e.clientX,e.clientY,1.7); lastTap=t; });
 
 document.getElementById('zoomIn').onclick=()=>zoomAt(vw/2,vh/2,1.4);
 document.getElementById('zoomOut').onclick=()=>zoomAt(vw/2,vh/2,.72);
@@ -375,7 +379,7 @@ function makeMarker(r,i){
   m.className=`mk ${CATS[r.c].cls}`+(showLabels?' show-lbl':'');
   m.style.left=r.p[0]+'%'; m.style.top=r.p[1]+'%';
   m.innerHTML=`<div class="pin"><span>${CATS[r.c].ic}</span></div><div class="lbl">${r.n}</div>`;
-  m.addEventListener('pointerup',e=>{ if(!moved){ e.stopPropagation(); openSheet(i);} });
+  m.addEventListener('pointerup',e=>{ if(!moved) openSheet(i); });
   markersEl.appendChild(m); r.el=m;
 }
 RIDES.forEach((r,i)=>makeMarker(r,i));
